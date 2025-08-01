@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anamorphic Image Desqueezer</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- ExifReader library to parse image metadata -->
+    <script src="https://cdn.jsdelivr.net/npm/exifreader@4.20.0/dist/exif-reader.min.js"></script>
+
+    <style>
+        /* Custom styles for a polished look */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* bg-gray-900 */
+        }
+        .app-container {
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 1rem;
+        }
+        .upload-box {
+            border: 2px dashed #4B5563; /* border-gray-600 */
+            transition: all 0.3s ease;
+        }
+        .upload-box:hover, .upload-box.dragover {
+            border-color: #3B82F6; /* border-blue-500 */
+            background-color: #1F2937; /* bg-gray-800 */
+        }
+        .btn {
+            transition: all 0.2s ease;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        /* Hide the default file input */
+        input[type="file"] {
+            display: none;
+        }
+        /* Simple transition for sections appearing */
+        .section-fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-white mb-2">Anamorphic Desqueezer</h1>
+            <p class="text-lg text-gray-400">Upload an image to automatically correct the aspect ratio using its metadata.</p>
+        </header>
+
+        <!-- Main Application -->
+        <main class="bg-gray-800 rounded-xl shadow-2xl p-6 md:p-8">
+            
+            <!-- 1. Upload Section -->
+            <div id="upload-section">
+                <label for="image-upload" class="upload-box w-full p-10 flex flex-col items-center justify-center rounded-lg cursor-pointer">
+                    <svg class="w-16 h-16 text-gray-500 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                    </svg>
+                    <p class="text-xl font-semibold text-gray-300">Click to upload or drag & drop</p>
+                    <p class="text-gray-500">Supports JPG, PNG, WEBP</p>
+                </label>
+                <input type="file" id="image-upload" accept="image/jpeg, image/png, image/webp">
+            </div>
+
+            <!-- 2. Status & Controls Section -->
+            <div id="processing-section" class="hidden text-center section-fade-in">
+                <div id="status-message" class="mb-6 p-4 bg-gray-700 rounded-lg"></div>
+                
+                <!-- Manual Controls appear if metadata fails -->
+                <div id="manual-controls" class="hidden bg-gray-900/50 p-6 rounded-lg section-fade-in">
+                    <h3 class="text-lg font-semibold mb-3">Manual Squeeze Factor</h3>
+                    <div class="flex items-center justify-center gap-4">
+                        <select id="manual-factor-select" class="bg-gray-700 border border-gray-600 rounded-md px-4 py-2 text-white focus:ring-blue-500 focus:border-blue-500">
+                            <option value="1.33">1.33x (Sirui, etc.)</option>
+                            <option value="1.5">1.5x</option>
+                            <option value="1.8">1.8x (Great Joy)</option>
+                            <option value="2.0">2.0x (Atlas, etc.)</option>
+                        </select>
+                        <span class="text-gray-400">or</span>
+                        <input type="number" id="custom-factor-input" placeholder="Custom" step="0.01" class="w-24 bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white focus:ring-blue-500 focus:border-blue-500">
+                        <button id="manual-desqueeze-btn" class="btn bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md">Apply</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Output Section -->
+            <div id="output-section" class="hidden text-center section-fade-in">
+                <h2 class="text-2xl font-bold mb-4">Result</h2>
+                <div class="bg-black p-2 rounded-lg inline-block shadow-lg">
+                    <img id="desqueezed-image" class="max-w-full h-auto rounded-md" alt="Desqueezed Image">
+                </div>
+                <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+                     <a id="download-btn" href="#" download="desqueezed-image.jpg" class="btn w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg text-lg">
+                        Download Image
+                    </a>
+                    <button id="reset-btn" class="btn w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-6 rounded-lg text-lg">
+                        Start Over
+                    </button>
+                </div>
+            </div>
+        </main>
+        
+        <footer class="text-center mt-8 text-gray-500 text-sm">
+            <p>Created with ❤️ for GitHub Pages.</p>
+        </footer>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const uploadSection = document.getElementById('upload-section');
+        const uploadBox = document.querySelector('.upload-box');
+        const imageUploadInput = document.getElementById('image-upload');
+        
+        const processingSection = document.getElementById('processing-section');
+        const statusMessage = document.getElementById('status-message');
+        
+        const manualControls = document.getElementById('manual-controls');
+        const manualFactorSelect = document.getElementById('manual-factor-select');
+        const customFactorInput = document.getElementById('custom-factor-input');
+        const manualDesqueezeBtn = document.getElementById('manual-desqueeze-btn');
+
+        const outputSection = document.getElementById('output-section');
+        const desqueezedImage = document.getElementById('desqueezed-image');
+        const downloadBtn = document.getElementById('download-btn');
+        const resetBtn = document.getElementById('reset-btn');
+
+        // --- State ---
+        let originalImageFile = null;
+
+        // --- Lens Database ---
+        // A map of lens name fragments to their squeeze factors. Case-insensitive.
+        const ANAMORPHIC_LENS_DATABASE = {
+            'sirui': 1.33,
+            'slr magic': 1.33,
+            'vazen': 1.8,
+            'great joy': 1.8,
+            'atlas': 2.0,
+            'orion': 2.0,
+            'cooke': 2.0,
+            'laowa nanomorph': 1.5,
+            'blazar': 1.5,
+        };
+
+        // --- Event Listeners ---
+        uploadBox.addEventListener('click', () => imageUploadInput.click());
+        imageUploadInput.addEventListener('change', handleFileSelect);
+        
+        // Drag and Drop functionality
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadBox.classList.add('dragover');
+        });
+        uploadBox.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadBox.classList.remove('dragover');
+        });
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            uploadBox.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                imageUploadInput.files = files;
+                handleFileSelect();
+            }
+        });
+
+        manualDesqueezeBtn.addEventListener('click', handleManualDesqueeze);
+        resetBtn.addEventListener('click', resetApp);
+
+        /**
+         * Handles the file selection event.
+         */
+        function handleFileSelect() {
+            const files = imageUploadInput.files;
+            if (files.length === 0) return;
+            
+            originalImageFile = files[0];
+            
+            // Hide upload and show processing UI
+            uploadSection.classList.add('hidden');
+            processingSection.classList.remove('hidden');
+            outputSection.classList.add('hidden');
+            manualControls.classList.add('hidden');
+
+            statusMessage.innerHTML = '🔎 Analyzing image metadata...';
+            
+            processImage(originalImageFile);
+        }
+
+        /**
+         * Main image processing function.
+         * @param {File} file The image file to process.
+         */
+        async function processImage(file) {
+            try {
+                const tags = await ExifReader.load(file);
+                const lensModel = tags['LensModel']?.description;
+
+                if (lensModel) {
+                    statusMessage.innerHTML = `✅ Lens detected: <strong>${lensModel}</strong>. Checking database...`;
+                    const factor = findSqueezeFactor(lensModel);
+
+                    if (factor) {
+                        statusMessage.innerHTML += `<br>✅ Match found! Applying <strong>${factor}x</strong> squeeze factor.`;
+                        await desqueeze(file, factor);
+                    } else {
+                        promptForManualFactor(`⚠️ Lens "${lensModel}" not in our database.`);
+                    }
+                } else {
+                    promptForManualFactor('⚠️ No lens metadata found.');
+                }
+            } catch (error) {
+                console.error("Error reading EXIF data:", error);
+                promptForManualFactor('Could not read metadata. Please enter the factor manually.');
+            }
+        }
+
+        /**
+         * Searches the database for a matching lens.
+         * @param {string} lensModel The lens model from EXIF data.
+         * @returns {number|null} The squeeze factor or null if not found.
+         */
+        function findSqueezeFactor(lensModel) {
+            const model = lensModel.toLowerCase();
+            for (const key in ANAMORPHIC_LENS_DATABASE) {
+                if (model.includes(key)) {
+                    return ANAMORPHIC_LENS_DATABASE[key];
+                }
+            }
+            return null;
+        }
+        
+        /**
+         * Shows the manual controls when automatic detection fails.
+         * @param {string} message The message to display to the user.
+         */
+        function promptForManualFactor(message) {
+            statusMessage.innerHTML = message;
+            manualControls.classList.remove('hidden');
+        }
+
+        /**
+         * Handles the click on the manual desqueeze button.
+         */
+        function handleManualDesqueeze() {
+            // Prioritize custom input, otherwise use the dropdown
+            let factor = parseFloat(customFactorInput.value);
+            if (isNaN(factor) || factor <= 0) {
+                factor = parseFloat(manualFactorSelect.value);
+            }
+            
+            if (originalImageFile && factor > 0) {
+                statusMessage.innerHTML = `Applying manual <strong>${factor}x</strong> squeeze factor.`;
+                manualControls.classList.add('hidden');
+                desqueeze(originalImageFile, factor);
+            } else {
+                statusMessage.innerHTML = 'Please enter a valid squeeze factor.';
+            }
+        }
+
+        /**
+         * Performs the desqueezing operation using a canvas.
+         * @param {File} file The image file.
+         * @param {number} factor The squeeze factor to apply.
+         */
+        function desqueeze(file, factor) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
+                    
+                    // Calculate new dimensions
+                    const originalWidth = img.width;
+                    const originalHeight = img.height;
+                    const newWidth = Math.round(originalWidth * factor);
+                    
+                    // Set canvas size and draw the stretched image
+                    canvas.width = newWidth;
+                    canvas.height = originalHeight;
+                    ctx.drawImage(img, 0, 0, newWidth, originalHeight);
+                    
+                    // Get the result as a data URL
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.95); // 95% quality
+                    
+                    // Display the output
+                    desqueezedImage.src = dataUrl;
+                    downloadBtn.href = dataUrl;
+                    
+                    processingSection.classList.add('hidden');
+                    outputSection.classList.remove('hidden');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetApp() {
+            originalImageFile = null;
+            imageUploadInput.value = ''; // Clear file input
+
+            uploadSection.classList.remove('hidden');
+            processingSection.classList.add('hidden');
+            outputSection.classList.add('hidden');
+            manualControls.classList.add('hidden');
+            
+            desqueezedImage.src = '';
+            downloadBtn.href = '#';
+        }
+
+    </script>
+</body>
+</html>
